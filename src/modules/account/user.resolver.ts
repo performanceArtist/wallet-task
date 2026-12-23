@@ -1,7 +1,15 @@
-import { Args, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import {
+  Args,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+  Resolver,
+} from '@nestjs/graphql';
 import {
   AccountObject,
   MonthlyStatObject,
+  TransactionObject,
   UserObject,
 } from './account.model.js';
 import { AccountService } from './account.service.js';
@@ -72,5 +80,29 @@ export class UserResolver {
     }));
 
     return roundedStats;
+  }
+  @Mutation(() => TransactionObject)
+  deposit(
+    @Args('accountId') accountId: number,
+    @Args('amount') amount: number,
+  ) {
+    return this.accountService.deposit(accountId, amount);
+  }
+
+  @Mutation(() => TransactionObject)
+  withdraw(
+    @Args('accountId') accountId: number,
+    @Args('amount') amount: number,
+  ) {
+    return this.accountService.withdraw(accountId, amount);
+  }
+
+  @Mutation(() => TransactionObject)
+  transfer(
+    @Args('fromAccountId') fromAccountId: number,
+    @Args('toAccountId') toAccountId: number,
+    @Args('amount') amount: number,
+  ) {
+    return this.accountService.transfer(fromAccountId, toAccountId, amount);
   }
 }

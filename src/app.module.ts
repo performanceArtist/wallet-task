@@ -4,8 +4,12 @@ import { Module } from '@nestjs/common';
 import { GraphQLModule } from '@nestjs/graphql';
 import { AppResolver } from './app.resolver.js';
 import { PrismaModule } from './prisma/prisma.module.js';
-import { ConfigModule } from './lib/config/config.module.js';
 import { AccountModule } from './modules/account/account.module.js';
+import { ConfigModule } from './lib/config/config.module.js';
+import { ClsModule } from 'nestjs-cls';
+import { ClsPluginTransactional } from '@nestjs-cls/transactional';
+import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
+import { PrismaService } from './prisma/prisma.service.js';
 
 @Module({
   imports: [
@@ -17,6 +21,17 @@ import { AccountModule } from './modules/account/account.module.js';
     }),
     AccountModule,
     PrismaModule,
+    ClsModule.forRoot({
+      plugins: [
+        new ClsPluginTransactional({
+          imports: [PrismaModule],
+          adapter: new TransactionalAdapterPrisma({
+            prismaInjectionToken: PrismaService,
+            sqlFlavor: 'postgresql',
+          }),
+        }),
+      ],
+    }),
     ConfigModule,
   ],
   providers: [AppResolver],

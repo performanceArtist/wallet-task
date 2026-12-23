@@ -1,21 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import {
+  PrismaClient,
   Transaction,
   TransactionStatus,
 } from '../../generated/prisma/client.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
 import { CurrencyConverterService } from '../currency-converter/currency-converter.service.js';
+import { Transactional, TransactionHost } from '@nestjs-cls/transactional';
+import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
 @Injectable()
 export class AccountService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly txHost: TransactionHost<
+      TransactionalAdapterPrisma<PrismaClient>
+    >,
     private readonly currencyConverterService: CurrencyConverterService,
   ) {}
 
   getUser(name: string) {
     // name is not unique - return the first match deterministically, since there are no requirements on how to handle it
-    return this.prisma.user.findFirst({
+    return this.txHost.tx.user.findFirst({
       where: {
         name,
       },
@@ -26,7 +30,7 @@ export class AccountService {
   }
 
   getAccounts(userId: number) {
-    return this.prisma.account.findMany({
+    return this.txHost.tx.account.findMany({
       where: {
         userId,
       },
@@ -34,7 +38,7 @@ export class AccountService {
   }
 
   async getTransactions(accountIds: number[]) {
-    const transactions = await this.prisma.transaction.findMany({
+    const transactions = await this.txHost.tx.transaction.findMany({
       where: {
         OR: [
           { accountFromId: { in: accountIds } },
@@ -158,5 +162,98 @@ export class AccountService {
         { income: number; expense: number; count: number; month: string }
       >,
     );
+  }
+
+  async deposit(accountId: number, amount: number) {
+    return this.txHost.tx.transaction.create({
+      data: {
+        accountTo: {
+          connect: {
+            id: accountId,
+          },
+        },
+        amount,
+        status: TransactionStatus.COMPLETED,
+        createdAt: new Date(),
+      },
+    });
+  }
+
+  @Transactional()
+  async withdraw(accountId: number, amount: number) {
+    const locked = await this.txHost.tx.$queryRaw<
+      { id: number }[]
+    >`SELECT id from "accounts" where id = ${accountId} FOR UPDATE`;
+    if (locked.length === 0) throw new Error('Account not found');
+
+    const transactions = await this.getTransactions([accountId]);
+    const accountTransactions = transactions[accountId];
+    if (!accountTransactions) throw new Error('No transactions');
+    const balance = this.calculateBalance(accountId, accountTransactions);
+    if (balance.available - amount < 0) throw new Error('Insufficient balance');
+
+    return this.txHost.tx.transaction.create({
+      data: {
+        accountFrom: {
+          connect: {
+            id: accountId,
+          },
+        },
+        amount,
+        status: TransactionStatus.COMPLETED,
+        createdAt: new Date(),
+      },
+    });
+  }
+
+  @Transactional()
+  async transfer(fromAccountId: number, toAccountId: number, amount: number) {
+    const ids = [fromAccountId, toAccountId];
+    ids.sort((a, b) => a - b);
+    for (const id of ids) {
+      const rows = await this.txHost.tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM "accounts" WHERE id = ${id} FOR UPDATE
+    `;
+      if (rows.length === 0) throw new Error(`Account ${id} not found`);
+    }
+
+    const transactions = await this.getTransactions([fromAccountId]);
+    const accountTransactions = transactions[fromAccountId];
+    const fromAccount = await this.txHost.tx.account.findFirst({
+      where: {
+        id: fromAccountId,
+      },
+    });
+    const toAccount = await this.txHost.tx.account.findFirst({
+      where: {
+        id: toAccountId,
+      },
+    });
+    if (!accountTransactions) throw new Error('No transactions');
+    const balance = this.calculateBalance(fromAccountId, accountTransactions);
+    if (balance.available - amount < 0) throw new Error('Insufficient balance');
+    const convertedAmount = this.currencyConverterService.convert(
+      fromAccount?.currency || '',
+      toAccount?.currency || '',
+      amount,
+    );
+
+    return this.txHost.tx.transaction.create({
+      data: {
+        accountFrom: {
+          connect: {
+            id: fromAccountId,
+          },
+        },
+        accountTo: {
+          connect: {
+            id: toAccountId,
+          },
+        },
+        amount: convertedAmount,
+        status: TransactionStatus.COMPLETED,
+        createdAt: new Date(),
+      },
+    });
   }
 }

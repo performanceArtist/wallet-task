@@ -15,11 +15,26 @@ services:
       timeout: 5s
       retries: 10
 
-  app:
-    build: .
-  depends_on:
+  migrate:
+    build: 
+      context: .
+      target: dependencies
+    command: npx prisma migrate deploy
+    depends_on:
       db:
         condition: service_healthy
+    restart: "no"
+
+  app:
+    build: 
+      context: .
+      target: build
+    command: node dist/main.js
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      replicas: 2
 
   nginx:
     image: nginx:alpine

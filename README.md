@@ -1,4 +1,4 @@
-### Project start
+## Project start
 
 ```
 docker compose up --build
@@ -6,9 +6,13 @@ docker compose up --build
 
 Navigate to http://localhost:3001/graphql
 
-## Local(for development, database + nest only)
+### Local(for development, database + nest only)
 
 Use `env.local.example` as your `env`.
+
+```
+npm install
+```
 
 Remove containers and volumes from the default `docker-compose`, if present:
 ```
@@ -27,3 +31,7 @@ npm run start:dev
 ```
 
 Navigate to http://[::1]:3917/graphql
+
+## Query results(no changes made to the initial data)
+
+[Results](./query-results.json)

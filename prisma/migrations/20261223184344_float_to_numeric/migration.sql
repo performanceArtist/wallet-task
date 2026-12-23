@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ALTER COLUMN "amount" SET DATA TYPE DECIMAL(65,30) USING ("amount"::text::numeric(65,30));

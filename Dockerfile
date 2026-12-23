@@ -1,5 +1,7 @@
 FROM node:alpine
-
+WORKDIR /usr/src/app
+COPY prisma ./prisma
+COPY package*.json ./
+RUN npm install
 COPY . .
-
-CMD ["npm", "run", "start:prod"]
+RUN npm run build
